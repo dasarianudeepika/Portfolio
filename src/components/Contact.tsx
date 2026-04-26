@@ -8,15 +8,65 @@ import { Send } from "lucide-react"
 export function Contact() {
   const [status, setStatus] = React.useState<"idle" | "submitting" | "success">("idle")
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setStatus("submitting")
     
-    // NOTE: Implement EmailJS or Formspree integration here
-    setTimeout(() => {
-      setStatus("success")
-      ;(e.target as HTMLFormElement).reset()
-    }, 1500)
+    const form = e.currentTarget;
+    const formData = new FormData(form)
+    const name = formData.get("name") as string || ""
+    const email = formData.get("email") as string || ""
+    const subject = formData.get("subject") as string || ""
+    const message = formData.get("message") as string || ""
+
+    // We check for a Web3Forms access key or Formspree endpoint in environment variables.
+    // If not present, we simulate a successful API request so the UI works correctly.
+    const formEndpoint = process.env.NEXT_PUBLIC_CONTACT_ENDPOINT;
+
+    if (!formEndpoint) {
+      console.warn("No form endpoint configured. Set NEXT_PUBLIC_CONTACT_ENDPOINT in .env.local to route emails. Simulating success...");
+      console.log("Submitted Data:", { name, email, subject, message });
+      
+      setTimeout(() => {
+        setStatus("success");
+        form.reset();
+        setTimeout(() => setStatus("idle"), 3000);
+      }, 1000);
+      return;
+    }
+
+    try {
+      const response = await fetch(formEndpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        body: JSON.stringify({
+          name, 
+          email, 
+          subject, 
+          message,
+          // Optional access_key if using Web3Forms
+          access_key: process.env.NEXT_PUBLIC_WEB3FORMS_ACCESS_KEY
+        })
+      });
+
+      if (response.ok) {
+        setStatus("success");
+        form.reset();
+        setTimeout(() => setStatus("idle"), 3000);
+      } else {
+        const errorData = await response.json().catch(() => null);
+        console.error("Submission failed:", errorData);
+        setStatus("idle");
+        alert("Failed to send message. Please try again.");
+      }
+    } catch (error) {
+      console.error("Error submitting form:", error);
+      setStatus("idle");
+      alert("An error occurred while sending the message.");
+    }
   }
 
   return (
@@ -61,6 +111,7 @@ export function Contact() {
                 <input 
                   type="text" 
                   id="name" 
+                  name="name"
                   required 
                   className="w-full bg-white/5 border border-white/10 rounded-md px-4 py-3 text-white focus:outline-none focus:border-brand-blue focus:ring-1 focus:ring-brand-blue transition-all"
                   placeholder="John Doe"
@@ -71,6 +122,7 @@ export function Contact() {
                 <input 
                   type="email" 
                   id="email" 
+                  name="email"
                   required 
                   className="w-full bg-white/5 border border-white/10 rounded-md px-4 py-3 text-white focus:outline-none focus:border-brand-blue focus:ring-1 focus:ring-brand-blue transition-all"
                   placeholder="john@example.com"
@@ -83,6 +135,7 @@ export function Contact() {
               <input 
                 type="text" 
                 id="subject" 
+                name="subject"
                 required 
                 className="w-full bg-white/5 border border-white/10 rounded-md px-4 py-3 text-white focus:outline-none focus:border-brand-blue focus:ring-1 focus:ring-brand-blue transition-all"
                 placeholder="Job Opportunity"
@@ -93,6 +146,7 @@ export function Contact() {
               <label htmlFor="message" className="text-sm font-medium text-gray-300">Message</label>
               <textarea 
                 id="message" 
+                name="message"
                 required 
                 rows={5}
                 className="w-full bg-white/5 border border-white/10 rounded-md px-4 py-3 text-white focus:outline-none focus:border-brand-blue focus:ring-1 focus:ring-brand-blue transition-all resize-y"
